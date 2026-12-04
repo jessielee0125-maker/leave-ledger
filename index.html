@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>請假簿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#172b40;font:16px/1.55 system-ui,sans-serif}main,header>div{max-width:1140px;margin:auto;padding:20px}header{background:#132940;color:#fff}header>div,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:1.65rem}h2{font-size:1.18rem}.sub{color:#526477;font-size:.9rem}header .sub{color:#d3dfea}.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button,input,select{font:inherit;border:1px solid #b6c4d2;border-radius:8px;padding:7px 10px;background:#fff;color:#173047}button{cursor:pointer}button:hover{background:#e7f2fb}button.primary{background:#075b67;color:white;border-color:#075b67}section,.card{background:white;border:1px solid #dbe4ed;border-radius:14px;padding:18px;margin:14px 0}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{margin:0;border-top:4px solid #167b82}.big{font-size:1.8rem;font-weight:720}.negative{color:#af2837}.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin-top:12px}.day,.weekday{padding:6px;border:1px solid #e2e8f0;min-width:0}.day{min-height:66px;border-radius:0;text-align:left;vertical-align:top;display:block}.weekday{text-align:center;background:#f2f6fa}.event{display:block;background:#d9efef;border-radius:4px;padding:2px 4px;margin:3px 0;font-size:.82rem;overflow-wrap:anywhere}.planned{background:#fff0c8}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:left;padding:9px;border-bottom:1px solid #e2e8f0}dialog{border:1px solid #dbe4ed;border-radius:16px;width:min(480px,92vw);color:inherit}dialog::backdrop{background:#13294088}form>label{display:grid;gap:4px;margin:12px 0}input,select{min-width:0}#notice{min-height:1.5em;margin-top:10px}button:disabled{opacity:.5;cursor:default}@media(max-width:650px){main,header>div{padding:12px}.cards{grid-template-columns:1fr}.day,.weekday{padding:3px}.event{font-size:.72rem;padding:1px}}
+</style>
+<header><div><div><h1>請假簿</h1><p class="sub">個人請假與額度管理 · 8 小時＝1 天</p></div><div class="actions"><label for="people">目前人員</label><select id="people"></select><button id="addPerson">新增人員</button><button id="rename">改名</button></div></div></header>
+<main>
+<div class="bar"><div><h2>額度總覽</h2><p class="sub">依查詢日期及目前人員計算</p></div><div class="actions"><label for="asOf">額度查詢日期</label><input id="asOf" type="date" required><button class="primary" id="addLeave">新增請假</button></div></div>
+<div class="cards" id="cards"></div>
+<section><div class="bar"><div><h2>個人特休週期</h2><p class="sub">可依年資設定各期起訖日與時數，也可補登以前已用的時數。</p></div><button id="addPeriod">設定特休週期</button></div><div id="periods"></div></section>
+<section><div class="bar"><h2>請假行事曆</h2><div class="actions"><button id="prev">上月</button><input aria-label="顯示月份" id="month" type="month"><button id="next">下月</button><button id="today">本月</button></div></div><div class="days" id="calendar"></div><p class="sub">點選日期新增請假。黃色為預計，綠色為已休。</p></section>
+<section><div class="bar"><h2>請假紀錄</h2><div class="actions"><select id="range" aria-label="紀錄範圍"><option value="all">所有日期</option><option value="month">所選月份</option></select><select id="statusFilter" aria-label="紀錄狀態"><option value="all">所有狀態</option><option>預計</option><option>已休</option></select></div></div><div class="scroll"><table><thead><tr><th>日期</th><th>假別</th><th>小時</th><th>狀態</th><th>操作</th></tr></thead><tbody id="history"></tbody></table></div></section>
+<section><div class="bar"><div><h2>備份與還原</h2><p class="sub">每次儲存都會自動保存在此瀏覽器。換裝置或清除網站資料前，可下載備份。備份包含此瀏覽器的所有人員與紀錄。還原會覆蓋現有資料。</p></div><div class="actions"><button id="backup">下載備份</button><button id="restore">還原備份</button><input id="file" hidden type="file" accept=".json,application/json"></div></div><p id="notice" role="status"></p></section>
+</main>
+<dialog id="leaveDialog"><form id="leaveForm"><h2 id="leaveTitle"></h2><label>請假日期<input name="date" type="date" required></label><label>假別<select name="type"><option value="personal">有薪事假</option><option value="sick">有薪病假</option><option value="annual">特休</option></select></label><label>小時數<input name="hours" type="number" min="0.01" max="8" step="0.01" required></label><label>狀態<select name="status"><option>預計</option><option>已休</option></select></label><div class="actions"><button class="primary">儲存</button><button type="button" id="cancelLeave">取消</button></div></form></dialog>
+<dialog id="personDialog"><form id="personForm"><h2 id="personTitle"></h2><label>姓名或代稱<input name="personName" maxlength="60" required></label><div class="actions"><button class="primary">儲存</button><button type="button" id="cancelPerson">取消</button></div></form></dialog>
+<dialog id="periodDialog"><form id="periodForm"><h2 id="periodTitle"></h2><label>開始日期<input name="start" type="date" required></label><label>結束日期（含當日）<input name="end" type="date" required></label><label>本期特休額度（小時）<input name="quota" type="number" min="0" step="0.01" required></label><label>未登在紀錄中的已休時數<input name="openingUsed" type="number" min="0" step="0.01" required></label><label style="display:block"><input name="allUsed" type="checkbox"> 將本期剩餘額度補登為已休</label><p class="sub">已登記的已休紀錄會自動計入，請勿重複補登。</p><p id="periodError" role="alert" class="negative"></p><div class="actions"><button class="primary">儲存</button><button type="button" id="cancelPeriod">取消</button></div></form></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const types = {personal:'有薪事假', sick:'有薪病假', annual:'特休'};
+const key = 'tw-leave-ledger-v1';
+const uid = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+const taipei = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'});
+const today = () => taipei.format(new Date());
+const round = n => Math.round(n*100)/100;
+const dateOK = value => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value;
+const hoursOK = n => Number.isFinite(n) && n>=0 && n<=99999 && round(n)===n;
+function valid(s){
+ if(s?.version!==1 || !Array.isArray(s.people) || !s.people.length || !Array.isArray(s.leaves)) return false;
+ const ids=new Set();
+ for(const p of s.people){
+  if(typeof p?.id!=='string'||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>60) return false;
+  ids.add(p.id);
+ }
+ const records = new Set(), dayTotals = new Map();
+ for(const r of s.leaves){
+  if(typeof r?.id!=='string'||records.has(r.id)||!ids.has(r.person)||!dateOK(r.date)||!Object.hasOwn(types,r.type)||!['預計','已休'].includes(r.status)||!Number.isFinite(r.hours)||r.hours<0.01||r.hours>8||round(r.hours)!==r.hours) return false;
+  records.add(r.id);
+  const day=JSON.stringify([r.person,r.date]), total=round((dayTotals.get(day)||0)+r.hours);
+  if(total>8) return false;
+  dayTotals.set(day,total);
+ }
+ if(s.periods!==undefined && !Array.isArray(s.periods))return false;
+ const periodIds=new Set(), previousEnd=new Map();
+ const periods=s.periods??[];
+ if(periods.some(p=>!p||typeof p.id!=='string'||!ids.has(p.person)||!dateOK(p.start)||!dateOK(p.end)||p.start>p.end||!hoursOK(p.quota)||!hoursOK(p.openingUsed)||p.openingUsed>p.quota))return false;
+ for(const p of [...periods].sort((a,b)=>a.start.localeCompare(b.start))){
+  if(periodIds.has(p.id)||(previousEnd.get(p.person)??'')>=p.start)return false;
+  periodIds.add(p.id);previousEnd.set(p.person,p.end);
+ }
+ return ids.has(s.active);
+}
+const first = {id:uid(),name:'我的紀錄'};
+let data = {version:1,people:[first],leaves:[],active:first.id};
+try{ const saved=JSON.parse(localStorage.getItem(key)); if(valid(saved)) data=saved; }catch{}
+window.addEventListener('storage',e=>{if(e.key!==key)return;try{ const saved=JSON.parse(e.newValue);if(valid(saved)){data=saved;render();}}catch{}});
+$('month').value=today().slice(0,7);
+$('asOf').value=today();
+let editing = null, renaming = false, periodEdit = null, periodPerson = null;
+function save(next){
+ try{localStorage.setItem(key,JSON.stringify(next));}catch{ alert('無法儲存，請檢查瀏覽器是否允許儲存資料。');return false;}
+ data=next;render();return true;
+}
+function el(tag,value,cls){
+ const node=document.createElement(tag);if(value!==undefined)node.textContent=value;if(cls)node.className=cls;return node;
+}
+function btn(text,action){const node=el('button',text);node.type='button';node.onclick=action;return node;}
+function cycle(type,date,periods=[]){
+ const month=date.slice(0,7);
+ const year=Number(month.slice(0,4));
+ if(type!=='annual')return [year+'-01-01',year+'-12-31',type==='personal'?24:40];
+ const start=year-Number(month.slice(5)==='01');
+ const custom=periods.find(p=>p.start<=date&&date<=p.end);
+ if(custom)return [custom.start,custom.end,custom.quota,custom.openingUsed,custom];
+ const from=start+'-02-01', to=(start+1)+'-01-31';
+ const overlaps=periods.some(p=>p.start<=to&&from<=p.end);
+ return [from,to,start>=2027&&!overlaps?112:null];
+}
+function editLeave(date,record){
+ editing=record?.id??null;
+ $('leaveTitle').textContent=record?'編輯請假':'新增請假';
+ const form=$('leaveForm').elements;
+ form.date.value=date;form.type.value=record?.type??'annual';form.hours.value=record?.hours??8;
+ form.status.value=record?.status??(date<today()?'已休':'預計');
+ $('leaveDialog').showModal();
+}
+function render(){
+ const month=$('month').value||today().slice(0,7);
+ const asOf=$('asOf').value||today();
+ const periods=(data.periods??[]).filter(p=>p.person===data.active).sort((a,b)=>b.start.localeCompare(a.start));
+ const records=data.leaves.filter(r=>r.person===data.active).sort((a,b)=>b.date.localeCompare(a.date));
+ $('people').replaceChildren(...data.people.map(p=>new Option(p.name,p.id)));
+ $('people').value=data.active;
+ $('cards').replaceChildren();
+ for(const [type,label] of Object.entries(types)){
+  const [from,to,quota,openingUsed=0,custom]=cycle(type,asOf,periods);
+  const rows=records.filter(r=>r.type===type&&r.date>=from&&r.date<=to);
+  const sum=status=>round(rows.filter(r=>r.status===status).reduce((acc,r)=>acc+r.hours,0));
+  const used=round(sum('已休')+openingUsed),planned=sum('預計'),left=round(quota-used-planned);
+  const card=el('article',undefined,'card');
+  card.append(el('h2',label),el('p',from+' ～ '+to,'sub'),el('p',quota===null?'額度待定':left+' 小時','big'+(quota!==null&&left<0?' negative':'')),el('p',quota===null?'請設定這段期間的特休額度':'扣除已排後可用 · 約 '+round(left/8)+' 天','sub'),el('p','已休 '+used+' 小時 · 已排 '+planned+' 小時'),el('p',quota===null?'':'總額度 '+quota+' 小時 · 實際剩餘 '+round(quota-used)+' 小時','sub'));
+  if(type==='annual'){
+   if(openingUsed)card.append(el('p','已休含補登 '+openingUsed+' 小時','sub'));
+   card.append(btn(custom?'編輯本期':'設定本期',()=>editPeriod(custom)));
+  }
+  $('cards').append(card);
+ }
+ const periodList=$('periods');
+ periodList.replaceChildren();
+ for(const p of periods){
+  const line=el('div',undefined,'bar');
+  line.style.marginTop='10px';
+  const actions=el('div',undefined,'actions');
+  actions.append(btn('編輯',()=>editPeriod(p)),btn('刪除',()=>{
+   if(confirm('刪除這個特休週期設定？請假紀錄會保留。'))save({...data,periods:(data.periods??[]).filter(item=>item.id!==p.id)});
+  }));
+  line.append(el('span',p.start+' ～ '+p.end+' · '+p.quota+' 小時'),actions);
+  periodList.append(line);
+ }
+ if(!periods.length)periodList.append(el('p','尚未設定個人週期。民國 116 年起的預設週期為 2/1～次年 1/31，共 112 小時。','sub'));
+ const [year,m]=month.split('-').map(Number);
+ const calendar=$('calendar');
+ calendar.replaceChildren(...[...'日一二三四五六'].map(d=>el('div',d,'weekday')));
+ const offset=new Date(year,m-1,1).getDay();
+ const length=new Date(year,m,0).getDate();
+ for(let i=0;i<Math.ceil((offset+length)/7)*7;i++){
+  const day=i-offset+1;
+  if(day<1||day>length){calendar.append(el('div',undefined,'day'));continue;}
+  const date=month+'-'+String(day).padStart(2,'0');
+  const cell=el('div',undefined,'day');
+  const dateButton=btn(String(day),()=>editLeave(date));dateButton.setAttribute('aria-label','新增 '+date+' 請假');cell.append(dateButton);
+  for(const r of records.filter(r=>r.date===date)){
+   const event=btn(types[r.type]+' '+r.hours+'h',()=>editLeave(r.date,r));
+   event.className='event'+(r.status==='預計'?' planned':'');event.title=r.status;cell.append(event);
+  }
+  calendar.append(cell);
+ }
+ const visible=records.filter(r=>($('range').value==='all'||r.date.startsWith(month+'-'))&&($('statusFilter').value==='all'||r.status===$('statusFilter').value));
+ $('history').replaceChildren();
+ for(const r of visible){
+  const row=el('tr');
+  for(const value of [r.date,types[r.type],r.hours,r.status])row.append(el('td',value));
+  const actions=el('td',undefined,'actions');
+  actions.append(btn('編輯',()=>editLeave(r.date,r)));
+  if(r.status==='預計') actions.append(btn('標為已休',()=>save({...data,leaves:data.leaves.map(item=>item.id===r.id?{...item,status:'已休'}:item)})));
+  actions.append(btn('刪除',()=>{if(confirm('刪除 '+r.date+' 的請假紀錄？'))save({...data,leaves:data.leaves.filter(item=>item.id!==r.id)});}));
+  row.append(actions);$('history').append(row);
+ }
+ if(!visible.length){const row=el('tr'),cell=el('td','此範圍沒有請假紀錄','sub');cell.colSpan=5;row.append(cell);$('history').append(row);}
+}
+$('leaveForm').onsubmit = e=>{
+ e.preventDefault();
+ const fields=new FormData(e.target);
+ const record={id:editing??uid(),person:data.active,date:fields.get('date'),hours:Number(fields.get('hours')),type:fields.get('type'),status:fields.get('status')};
+ const rest=data.leaves.filter(r=>r.id!==record.id);
+ const total=rest.filter(r=>r.person===record.person&&r.date===record.date).reduce((sum,r)=>sum+r.hours,record.hours);
+ if(round(total)>8){alert('同一日的請假合計最多 8 小時。');return;}
+ const next={...data,leaves:[...rest,record]};
+ if(valid(next)&&save(next))$('leaveDialog').close();
+};
+function personForm(rename){
+ renaming=rename;$('personTitle').textContent=rename?'編輯人員':'新增人員';
+ $('personForm').elements.personName.value=rename?data.people.find(p=>p.id===data.active).name:'';
+ $('personDialog').showModal();
+}
+$('personForm').onsubmit=e=>{
+ e.preventDefault();const name=e.target.elements.personName.value.trim();
+ if(!name){alert('請輸入姓名或代稱。');return;}
+ const person={id:renaming?data.active:uid(),name};
+ const people=renaming?data.people.map(p=>p.id===person.id?person:p):[...data.people,person];
+ if(save({...data,people,active:person.id}))$('personDialog').close();
+};
+$('people').onchange=e=>{if(!save({...data,active:e.target.value}))render();};
+$('addPerson').onclick=()=>personForm(false);$('rename').onclick=()=>personForm(true);
+$('cancelPerson').onclick=()=>$('personDialog').close();$('cancelLeave').onclick=()=>$('leaveDialog').close();
+$('addLeave').onclick=()=>editLeave($('month').value===today().slice(0,7)?today():($('month').value||today().slice(0,7))+'-01');
+function editPeriod(period){
+ const [start,end,quota]=cycle('annual',$('asOf').value||today());
+ periodEdit=period?.id??null;periodPerson=data.active;
+ const fields=$('periodForm').elements;
+ $('periodTitle').textContent=period?'編輯特休週期':'設定特休週期';
+ $('periodError').textContent='';
+ fields.start.value=period?.start??start;fields.end.value=period?.end??end;
+ fields.quota.value=period?.quota??quota??'';
+ fields.openingUsed.value=period?.openingUsed??0;
+ fields.allUsed.checked=false;
+ fields.openingUsed.disabled=false;
+ $('periodDialog').showModal();
+}
+$('addPeriod').onclick=()=>editPeriod();
+$('cancelPeriod').onclick=()=>$('periodDialog').close();
+$('periodForm').elements.allUsed.onchange=e=>{
+ $('periodForm').elements.openingUsed.disabled=e.target.checked;
+};
+$('periodForm').onsubmit=e=>{
+ e.preventDefault();
+ const f=e.target.elements;
+ const period={id:periodEdit??uid(),person:periodPerson,start:f.start.value,end:f.end.value,quota:Number(f.quota.value),openingUsed:Number(f.openingUsed.value)};
+ const others=(data.periods??[]).filter(p=>p.id!==period.id);
+ const fail=message=>{$('periodError').textContent=message;};
+ if(!dateOK(period.start)||!dateOK(period.end)||period.start>period.end)return fail('結束日期須等於或晚於開始日期。');
+ if(others.some(p=>p.person===period.person&&p.start<=period.end&&period.start<=p.end))return fail('這段日期與同一人員的其他特休週期重疊。');
+ if(f.allUsed.checked){
+  const logged=data.leaves.filter(r=>r.person===period.person&&r.type==='annual'&&r.status==='已休'&&r.date>=period.start&&r.date<=period.end).reduce((sum,r)=>sum+r.hours,0);
+  period.openingUsed=Math.max(0,round(period.quota-logged));
+ }
+ if(!hoursOK(period.quota)||!hoursOK(period.openingUsed)||period.openingUsed>period.quota)return fail('請輸入有效時數，補登已休時數不得超過本期額度。');
+ const next={...data,periods:[...others,period]};
+ if(!valid(next))return fail('資料已變更，請關閉後重新設定。');
+ const previous=$('asOf').value;
+ if(data.active===period.person&&(previous<period.start||previous>period.end))$('asOf').value=period.start;
+ if(save(next))$('periodDialog').close();else $('asOf').value=previous;
+};
+function syncDate(){const month=$('month').value||today().slice(0,7);$('asOf').value=month===today().slice(0,7)?today():month+'-01';render();}
+function stepMonth(step){
+ const [y,m]=($('month').value||today().slice(0,7)).split('-').map(Number);
+ const date=new Date(Date.UTC(y,m-1+step,1));$('month').value=date.toISOString().slice(0,7);syncDate();
+}
+$('prev').onclick=()=>stepMonth(-1);$('next').onclick=()=>stepMonth(1);
+$('today').onclick=()=>{$('month').value=today().slice(0,7);syncDate();};
+$('month').onchange=syncDate;
+for(const id of ['asOf','range','statusFilter'])$(id).onchange=render;
+$('backup').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ const link=el('a');link.href=url;link.download='請假簿-'+today()+'.json';link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);$('notice').textContent='已啟動備份下載。';
+};
+$('restore').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const input=e.target, file=input.files[0];if(!file)return;
+ try{
+  const next=JSON.parse(await file.text());
+  if(!valid(next))throw new Error('invalid');
+  if(confirm('用這份備份覆蓋目前瀏覽器的所有人員與紀錄？')&&save(next))$('notice').textContent='已還原備份。';
+ }catch{$('notice').textContent='無法還原，請選擇有效的請假簿備份檔。';}
+ finally{input.value='';}
+};
+render();
+</script></html>
